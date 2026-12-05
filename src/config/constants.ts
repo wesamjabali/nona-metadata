@@ -41,7 +41,9 @@ export const llmBaseUrl = (
 // OpenRouter's ":online" suffix runs the model with web-search grounding, which
 // these metadata prompts depend on (the model is told to search for album, bpm,
 // mood). Only applied to an OpenRouter base URL; LLM_WEB_SEARCH=0 turns it off.
-const baseModelName = process.env.LLM_MODEL || "google/gemini-2.5-flash";
+// gemini-2.5-flash was retired by OpenRouter (404: no provider serves it), so the
+// default moves to its current flash successor; pin LLM_MODEL to override.
+const baseModelName = process.env.LLM_MODEL || "google/gemini-3.5-flash";
 export const llmWebSearch = process.env.LLM_WEB_SEARCH !== "0";
 export const modelName =
   llmWebSearch &&
