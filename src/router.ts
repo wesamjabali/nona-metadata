@@ -13,7 +13,9 @@ import { handleFileDelete } from "./routes/delete.js";
 import { handleFilesList } from "./routes/files.js";
 import { handleGetAllJobs, handleGetJobStatus } from "./routes/jobs.js";
 import { handleLibraryHealth } from "./routes/health.js";
+import { diagnoseGenius } from "../services/lyrics.js";
 import { handleFetchLyrics, handleServeLyrics } from "./routes/lyrics.js";
+import { handleLyricsDiag } from "./routes/lyrics.js";
 import { handleGetMetadata, handleUpdateMetadata } from "./routes/metadata.js";
 import { handlePlaylistInfo, handleProcessVideo } from "./routes/process.js";
 import { handleSearch } from "./routes/search.js";
@@ -115,6 +117,10 @@ export class Router {
 
       if (method === "GET" && pathname === "/lyrics") {
         return handleServeLyrics(request);
+      }
+
+      if (method === "GET" && pathname === "/lyrics-diag") {
+        return handleLyricsDiag(request);
       }
 
       if (method === "GET" && pathname === "/search") {

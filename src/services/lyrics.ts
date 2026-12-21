@@ -435,6 +435,13 @@ function pickBestCandidate(
  * answered with a 403 there while a plain curl request gets the page.
  */
 function curlGet(url: string, timeoutSeconds = 20): Promise<string> {
+  return curlGetDetailed(url, timeoutSeconds).then((r) => r.body);
+}
+
+function curlGetDetailed(
+  url: string,
+  timeoutSeconds = 20,
+): Promise<{ body: string; code: number; stderr: string }> {
   return new Promise((resolve) => {
     execFile(
       "curl",
@@ -449,9 +456,32 @@ function curlGet(url: string, timeoutSeconds = 20): Promise<string> {
         url,
       ],
       { maxBuffer: 20 * 1024 * 1024 },
-      (error, stdout) => resolve(error ? "" : stdout),
+      (error, stdout, stderr) => {
+        const code = error ? Number((error as any).code) || -1 : 0;
+        resolve({ body: error ? "" : stdout, code, stderr: stderr || "" });
+      },
     );
   });
+}
+
+/** Diagnostic helper for the Genius lookup (used by the diag endpoint). */
+export async function diagnoseGenius(artist: string, title: string) {
+  const searchUrl = `https://genius.com/api/search/multi?${buildQuery({
+    q: `${artist} ${title}`,
+  })}`;
+  const search = await curlGetDetailed(searchUrl, 15);
+  const fetchResult = await fetch(searchUrl, {
+    headers: { "User-Agent": BROWSER_UA, Accept: "application/json" },
+    signal: AbortSignal.timeout(15000),
+  }).then(
+    async (r) => ({ status: r.status, len: (await r.text()).length }),
+    (e) => ({ status: 0, len: 0, error: String(e).slice(0, 200) }),
+  );
+  return {
+    searchUrl,
+    curl: { code: search.code, bodyLen: search.body.length, bodyHead: search.body.slice(0, 200), stderr: search.stderr.slice(0, 300) },
+    bunFetch: fetchResult,
+  };
 }
 
 // ---------------------------------------------------------------------------

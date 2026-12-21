@@ -6,10 +6,25 @@ import {
   createErrorResponse,
   createJsonResponse,
 } from "../middleware/cors.js";
+import { diagnoseGenius } from "../services/lyrics.js";
 import { fetchLyricsForExistingFiles } from "../scripts/fetchLyricsForExisting.js";
 import { JobTracker } from "../services/jobTracker.js";
 import { getCaseMatchedOrganizedPath } from "../utils/caseInsensitiveMatching.js";
 import { getLyricsFilePath } from "../utils/file.js";
+
+/**
+ * Handle GET /lyrics-diag?artist=...&title=... - diagnose the Genius lookup.
+ */
+export async function handleLyricsDiag(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const artist = url.searchParams.get("artist") || "";
+  const title = url.searchParams.get("title") || "";
+  if (!artist || !title) {
+    return createErrorResponse("artist and title required", undefined, 400);
+  }
+  const result = await diagnoseGenius(artist, title);
+  return createJsonResponse(result);
+}
 
 /**
  * Handle POST /fetch-lyrics - Fetch lyrics for every existing music file that
