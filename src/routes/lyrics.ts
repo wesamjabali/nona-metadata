@@ -20,11 +20,27 @@ export async function handleFetchLyrics(
   jobTracker: JobTracker,
 ): Promise<Response> {
   try {
-    console.log("🎤 Starting lyrics fetch process for existing files...");
+    const url = new URL(request.url);
+    let targetFile = url.searchParams.get("file");
+    if (!targetFile) {
+      try {
+        const body = await request.json();
+        targetFile = body?.file || null;
+      } catch {
+        // No body: whole-library backfill.
+      }
+    }
+    const onlyFiles = targetFile ? [targetFile] : undefined;
+
+    console.log(
+      targetFile
+        ? `🎤 Starting lyrics fetch for single file: ${targetFile}`
+        : "🎤 Starting lyrics fetch process for existing files...",
+    );
 
     const jobId = jobTracker.createJob("lyrics");
 
-    fetchLyricsForExistingFiles(jobTracker, jobId)
+    fetchLyricsForExistingFiles(jobTracker, jobId, onlyFiles)
       .then((results) => {
         jobTracker.completeJob(jobId, results);
         console.log("✅ Lyrics fetch process completed successfully");

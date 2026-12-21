@@ -44,14 +44,32 @@ function readTrackInfo(metadata: any): {
 async function fetchLyricsForExistingFiles(
   jobTracker?: JobTracker,
   jobId?: string,
+  onlyFiles?: string[],
 ): Promise<LyricsJobResults> {
   console.log("🎤 Starting lyrics fetch for existing files...");
 
   try {
     const allFiles = await listFilesRecursively(baseDirectory, baseDirectory);
-    const musicFiles = allFiles.filter((file) =>
+    let musicFiles = allFiles.filter((file) =>
       musicFileExtensions.some((extension) => file.endsWith(extension)),
     );
+
+    if (onlyFiles && onlyFiles.length > 0) {
+      const wanted = new Set(
+        onlyFiles.map((file) =>
+          (file.startsWith(baseDirectory + "/")
+            ? file.slice(baseDirectory.length + 1)
+            : file
+          ).toLowerCase(),
+        ),
+      );
+      musicFiles = musicFiles.filter((file) => {
+        const relative = file.startsWith(baseDirectory + "/")
+          ? file.slice(baseDirectory.length + 1)
+          : file;
+        return wanted.has(relative.toLowerCase());
+      });
+    }
 
     console.log(`📁 Found ${musicFiles.length} music files`);
 

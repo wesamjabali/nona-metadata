@@ -12,9 +12,12 @@ import {
 import { handleFileDelete } from "./routes/delete.js";
 import { handleFilesList } from "./routes/files.js";
 import { handleGetAllJobs, handleGetJobStatus } from "./routes/jobs.js";
+import { handleLibraryHealth } from "./routes/health.js";
 import { handleFetchLyrics, handleServeLyrics } from "./routes/lyrics.js";
 import { handleGetMetadata, handleUpdateMetadata } from "./routes/metadata.js";
 import { handlePlaylistInfo, handleProcessVideo } from "./routes/process.js";
+import { handleSearch } from "./routes/search.js";
+import { handleStream } from "./routes/stream.js";
 import { handleStaticFile, handleVueRoute } from "./routes/static.js";
 import { CacheManager } from "./services/cache.js";
 import { JobTracker } from "./services/jobTracker.js";
@@ -114,6 +117,18 @@ export class Router {
         return handleServeLyrics(request);
       }
 
+      if (method === "GET" && pathname === "/search") {
+        return handleSearch(request);
+      }
+
+      if (method === "GET" && pathname === "/stream") {
+        return handleStream(request);
+      }
+
+      if (method === "GET" && pathname === "/health") {
+        return handleLibraryHealth(request);
+      }
+
       if (method === "GET" && pathname.startsWith("/album-art")) {
         return handleServeAlbumArt(request);
       }
@@ -142,7 +157,7 @@ export class Router {
       }
 
       return createErrorResponse(
-        "Supported endpoints: GET /, GET /processing-jobs, GET /files, DELETE /files, GET /cache/stats, GET /cache/entries, GET /cache/jobs, DELETE /cache/entries, DELETE /cache/jobs, POST /cache/cleanup, GET /metadata, PATCH /metadata, GET /playlist-info, GET /jobs, GET /jobs/:id, POST /, POST /fetch-album-art, GET /:artist/:album (album art), POST /fetch-lyrics, GET /lyrics?file=:path",
+        "Supported endpoints: GET /, GET /processing-jobs, GET /files, DELETE /files, GET /cache/stats, GET /cache/entries, GET /cache/jobs, DELETE /cache/entries, DELETE /cache/jobs, POST /cache/cleanup, GET /metadata, PATCH /metadata, GET /playlist-info, GET /jobs, GET /jobs/:id, POST /, POST /fetch-album-art, GET /:artist/:album (album art), POST /fetch-lyrics, GET /lyrics?file=:path, GET /search?q=:query, GET /stream?file=:path, GET /health",
         undefined,
         405,
       );

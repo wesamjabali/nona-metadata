@@ -61,6 +61,96 @@
       </template>
     </Card>
 
+    <Card class="card">
+      <template #title>
+        <h2 class="card__title">Find Music by Name</h2>
+      </template>
+      <template #content>
+        <form class="search-form" @submit.prevent="handleSongSearch">
+          <InputText
+            v-model="songQuery"
+            placeholder="e.g. Shadi by Fairuz"
+            class="search-form__input"
+          />
+          <Dropdown
+            v-model="searchSource"
+            :options="searchSources"
+            option-label="label"
+            option-value="value"
+            class="search-form__select"
+          />
+          <div class="search-form__check">
+            <Checkbox
+              v-model="searchFullVersion"
+              input-id="search-full"
+              :binary="true"
+            />
+            <label for="search-full">Full version</label>
+          </div>
+          <Button
+            type="submit"
+            :loading="searching"
+            :disabled="!songQuery.trim()"
+            severity="success"
+          >
+            Search
+          </Button>
+        </form>
+
+        <Message v-if="searchError" severity="error" :closable="false">
+          {{ searchError }}
+        </Message>
+
+        <div v-if="searchJob" class="search__job">
+          <Message :severity="searchJob.severity" :closable="false">
+            {{ searchJob.message }}
+            <NuxtLink
+              v-if="searchJob.jobId"
+              to="/processing-jobs"
+              class="search__job-link"
+              >View job</NuxtLink
+            >
+          </Message>
+        </div>
+
+        <div v-if="searchResults.length" class="search-results">
+          <div
+            v-for="candidate in searchResults"
+            :key="candidate.url"
+            class="search-result"
+          >
+            <img
+              v-if="candidate.thumbnail"
+              :src="candidate.thumbnail"
+              class="search-result__thumb"
+              alt=""
+            />
+            <div class="search-result__body">
+              <div class="search-result__title">{{ candidate.title }}</div>
+              <div class="search-result__meta">
+                {{ candidate.uploader }}
+                <span v-if="candidate.duration">
+                  · {{ formatDuration(candidate.duration) }}</span
+                >
+                <span v-if="candidate.view_count">
+                  · {{ formatViews(candidate.view_count) }} views</span
+                >
+              </div>
+            </div>
+            <Button
+              size="small"
+              severity="success"
+              :loading="downloadingUrl === candidate.url"
+              :disabled="!!downloadingUrl"
+              @click="downloadCandidate(candidate)"
+            >
+              Download
+            </Button>
+          </div>
+        </div>
+      </template>
+    </Card>
+
     <div v-if="loading" class="page__loading">
       <ProgressSpinner />
       <p class="page__loading-text">Loading files...</p>
@@ -151,6 +241,64 @@
           </div>
         </template>
       </Card>
+
+      <!-- Library Health -->
+      <Card v-if="health" class="card">
+        <template #title>
+          <div class="files__header">
+            <h2 class="card__title">Library Health</h2>
+            <Button
+              severity="secondary"
+              size="small"
+              :loading="loadingHealth"
+              @click="fetchHealth"
+              >Refresh</Button
+            >
+          </div>
+        </template>
+        <template #content>
+          <div class="health__grid">
+            <div class="summary__metric">
+              <div class="summary__metric-value">{{ health.tracks }}</div>
+              <div class="summary__metric-label">Tracks</div>
+            </div>
+            <div class="summary__metric">
+              <div class="summary__metric-value">{{ health.albums }}</div>
+              <div class="summary__metric-label">Albums</div>
+            </div>
+            <div
+              class="summary__metric health__metric--clickable"
+              :class="{ 'health__metric--active': issueFilter === 'lyrics' }"
+              @click="toggleIssueFilter('lyrics')"
+            >
+              <div class="summary__metric-value">
+                {{ health.missingLyrics.length }}
+              </div>
+              <div class="summary__metric-label">Missing lyrics</div>
+            </div>
+            <div
+              class="summary__metric health__metric--clickable"
+              :class="{ 'health__metric--active': issueFilter === 'cover' }"
+              @click="toggleIssueFilter('cover')"
+            >
+              <div class="summary__metric-value">
+                {{ health.missingCoverFolders.length }}
+              </div>
+              <div class="summary__metric-label">Albums without cover</div>
+            </div>
+          </div>
+          <p class="health__hint">
+            Click a number to filter the file list to those tracks.
+            <span v-if="issueFilter"
+              >Showing {{ issueFilter === "lyrics" ? "tracks missing lyrics" : "tracks in albums without a cover" }} —
+              <button type="button" class="health__clear" @click="issueFilter = null">
+                clear filter
+              </button></span
+            >
+          </p>
+        </template>
+      </Card>
+
       <div class="metadata__panel">
         <div class="metadata__files">
           <Card class="card">
@@ -328,6 +476,45 @@
                 </div>
               </div>
               <div v-else-if="fileMetadata || isMultiFileMode">
+                <!-- Audio preview + lyrics -->
+                <div
+                  v-if="selectedFile && isAudioFile(selectedFile) && !isMultiFileMode"
+                  class="preview"
+                >
+                  <audio
+                    controls
+                    preload="none"
+                    :src="getStreamUrl(selectedFile)"
+                    class="preview__audio"
+                  ></audio>
+                  <div class="preview__actions">
+                    <Button
+                      size="small"
+                      severity="secondary"
+                      @click="toggleLyrics"
+                    >
+                      {{ showLyrics ? "Hide lyrics" : "Show lyrics" }}
+                    </Button>
+                    <Button
+                      size="small"
+                      severity="secondary"
+                      :loading="fetchingFileLyrics"
+                      @click="fetchLyricsForSelected"
+                    >
+                      Fetch lyrics
+                    </Button>
+                  </div>
+                  <div v-if="showLyrics" class="preview__lyrics">
+                    <ProgressSpinner v-if="lyricsLoading" />
+                    <pre v-else-if="lyricsText" class="preview__lyrics-text">{{
+                      lyricsText
+                    }}</pre>
+                    <p v-else class="preview__lyrics-empty">
+                      {{ lyricsError || "No lyrics sidecar for this track." }}
+                    </p>
+                  </div>
+                </div>
+
                 <!-- Custom Metadata Tags Section -->
                 <div class="tags__section">
                   <label class="tags__label">Add Custom Fields</label>
@@ -475,7 +662,192 @@ const {
   updateMetadata,
   processYouTubeUrl,
   getPlaylistInfo,
+  getJob,
+  searchMusic,
+  getLibraryHealth,
+  getTrackLyrics,
+  fetchLyrics,
 } = useApi();
+
+// ---- Song-name search ----
+const searchSources = [
+  { label: "YouTube", value: "youtube" },
+  { label: "SoundCloud", value: "soundcloud" },
+];
+const songQuery = ref("");
+const searchSource = ref("youtube");
+const searchFullVersion = ref(false);
+const searching = ref(false);
+const searchError = ref("");
+const searchResults = ref([]);
+const downloadingUrl = ref("");
+const searchJob = ref(null);
+
+const formatDuration = (seconds) => {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+};
+
+const formatViews = (views) => {
+  if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1)}M`;
+  if (views >= 1_000) return `${(views / 1_000).toFixed(0)}K`;
+  return String(views);
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const handleSongSearch = async () => {
+  const query = songQuery.value.trim();
+  if (!query) return;
+  searching.value = true;
+  searchError.value = "";
+  searchJob.value = null;
+  try {
+    const { data, error } = await searchMusic(query, {
+      source: searchSource.value,
+      version: searchFullVersion.value ? "full" : "studio",
+      limit: 8,
+    });
+    if (error || !data) {
+      searchError.value = error?.message || "Search failed";
+      searchResults.value = [];
+    } else {
+      searchResults.value = data.results || [];
+      if (searchResults.value.length === 0) {
+        searchError.value = `No results for "${query}"`;
+      }
+    }
+  } catch (e) {
+    searchError.value = e?.message || "Search failed";
+  }
+  searching.value = false;
+};
+
+const waitForSearchJob = async (jobId) => {
+  const started = Date.now();
+  while (Date.now() - started < 15 * 60 * 1000) {
+    const { data } = await getJob(jobId);
+    if (!data) return null;
+    if (data.status && data.status !== "processing") return data;
+    await sleep(3000);
+  }
+  return null;
+};
+
+const downloadCandidate = async (candidate) => {
+  downloadingUrl.value = candidate.url;
+  searchJob.value = {
+    severity: "info",
+    message: `Downloading "${candidate.title}" — this can take a minute...`,
+  };
+  const { data, error } = await processYouTubeUrl(candidate.url);
+  if (error || !data?.jobId) {
+    searchJob.value = {
+      severity: "error",
+      message: error?.message || "Failed to start processing",
+    };
+    downloadingUrl.value = "";
+    return;
+  }
+  searchJob.value = {
+    severity: "info",
+    message: `Downloading "${candidate.title}"...`,
+    jobId: data.jobId,
+  };
+  const job = await waitForSearchJob(data.jobId);
+  if (job?.status === "completed") {
+    searchJob.value = {
+      severity: "success",
+      message: `Done: "${candidate.title}" added to the library.`,
+      jobId: data.jobId,
+    };
+    await fetchFiles();
+    fetchHealth();
+  } else if (job?.status === "failed") {
+    const detail =
+      job.errors?.slice(0, 2).join("; ") ||
+      job.error ||
+      "Download failed";
+    searchJob.value = {
+      severity: "error",
+      message: `Failed: ${detail}`,
+      jobId: data.jobId,
+    };
+  } else {
+    searchJob.value = {
+      severity: "warn",
+      message: "Still processing — check the job for progress.",
+      jobId: data.jobId,
+    };
+  }
+  downloadingUrl.value = "";
+};
+
+// ---- Library health ----
+const health = ref(null);
+const loadingHealth = ref(false);
+const issueFilter = ref(null);
+
+const fetchHealth = async () => {
+  loadingHealth.value = true;
+  const { data, error } = await getLibraryHealth();
+  if (!error && data) {
+    health.value = data;
+  }
+  loadingHealth.value = false;
+};
+
+const toggleIssueFilter = (kind) => {
+  issueFilter.value = issueFilter.value === kind ? null : kind;
+};
+
+// ---- Audio preview + lyrics ----
+const isAudioFile = (filePath) => /\.(m4a|mp3|flac|wav)$/i.test(filePath || "");
+
+const getStreamUrl = (filePath) =>
+  `${apiBase}/stream?file=${encodeURIComponent(filePath)}`;
+
+const showLyrics = ref(false);
+const lyricsLoading = ref(false);
+const lyricsText = ref("");
+const lyricsError = ref("");
+const fetchingFileLyrics = ref(false);
+
+const loadLyrics = async () => {
+  if (!selectedFile.value) return;
+  lyricsLoading.value = true;
+  lyricsError.value = "";
+  lyricsText.value = "";
+  const { data, error } = await getTrackLyrics(selectedFile.value);
+  if (error || typeof data !== "string") {
+    lyricsError.value = "No lyrics sidecar for this track.";
+  } else {
+    lyricsText.value = data;
+  }
+  lyricsLoading.value = false;
+};
+
+const toggleLyrics = () => {
+  showLyrics.value = !showLyrics.value;
+  if (showLyrics.value && !lyricsText.value) {
+    loadLyrics();
+  }
+};
+
+const fetchLyricsForSelected = async () => {
+  if (!selectedFile.value) return;
+  fetchingFileLyrics.value = true;
+  const { data, error } = await fetchLyrics(selectedFile.value);
+  if (!error && data?.jobId) {
+    await waitForSearchJob(data.jobId);
+    showLyrics.value = true;
+    await loadLyrics();
+    fetchHealth();
+  }
+  fetchingFileLyrics.value = false;
+};
 
 const fetchingAlbumArt = ref(false);
 const fetchAlbumArtResult = ref(null);
@@ -771,6 +1143,19 @@ const filteredFiles = computed(() => {
     );
   }
 
+  if (issueFilter.value && health.value) {
+    const source =
+      issueFilter.value === "lyrics"
+        ? health.value.missingLyrics
+        : health.value.missingCoverTracks;
+    const wanted = new Set(
+      (source || []).map((p) => p.replace(/^\/+/, "").toLowerCase()),
+    );
+    files = files.filter((file) =>
+      wanted.has(file.path.replace(/^\/+/, "").toLowerCase()),
+    );
+  }
+
   files.sort((a, b) => a.path.localeCompare(b.path));
 
   return files;
@@ -796,6 +1181,9 @@ const viewMetadata = async (file) => {
   metadataLoading.value = true;
   metadataError.value = "";
   imageError.value = false;
+  showLyrics.value = false;
+  lyricsText.value = "";
+  lyricsError.value = "";
 
   if (isImageFile(file)) {
     metadataLoading.value = false;
@@ -1060,6 +1448,7 @@ const refreshFiles = () => {
 onMounted(() => {
   youtubeUrlInput.value?.$el?.focus();
   fetchFiles();
+  fetchHealth();
 });
 
 // Watch for changes in selectedFiles to load metadata automatically
@@ -1141,6 +1530,160 @@ watch(selectedFiles, (newSelection) => {
   .p-dialog {
     width: 95vw !important;
     max-width: 95vw !important;
+  }
+
+  .search-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+
+  &__input {
+    flex: 1 1 18rem;
+  }
+
+  &__select {
+    min-width: 8rem;
+  }
+
+  &__check {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+}
+
+.search__job {
+  margin-bottom: 1rem;
+}
+
+.search__job-link {
+  margin-left: 0.5rem;
+  text-decoration: underline;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+
+  &__thumb {
+    width: 96px;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+
+  &__meta {
+    font-size: 0.8rem;
+    opacity: 0.7;
+  }
+}
+
+.health {
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+
+    @media (max-width: 767px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__metric--clickable {
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 0.25rem;
+    transition: background 0.15s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+  }
+
+  &__metric--active {
+    background: rgba(34, 197, 94, 0.18);
+  }
+
+  &__hint {
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+    opacity: 0.75;
+  }
+
+  &__clear {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+  }
+}
+
+.preview {
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  &__audio {
+    width: 100%;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  &__lyrics {
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+  }
+
+  &__lyrics-text {
+    white-space: pre-wrap;
+    font-family: inherit;
+    font-size: 0.85rem;
+    margin: 0;
+  }
+
+  &__lyrics-empty {
+    font-size: 0.85rem;
+    opacity: 0.7;
+    margin: 0;
   }
 }
 

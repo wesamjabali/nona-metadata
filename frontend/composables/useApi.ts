@@ -81,9 +81,34 @@ export const useApi = () => {
     });
   };
 
-  const fetchLyrics = async () => {
+  const fetchLyrics = async (filePath?: string) => {
     return await apiCall("/fetch-lyrics", {
       method: "POST",
+      ...(filePath ? { body: { file: filePath } } : {}),
+    });
+  };
+
+  const searchMusic = async (
+    query: string,
+    options: { source?: string; version?: string; limit?: number } = {},
+  ) => {
+    return await apiCall("/search", {
+      query: {
+        q: query,
+        source: options.source || "youtube",
+        version: options.version || "studio",
+        limit: String(options.limit || 8),
+      },
+    });
+  };
+
+  const getLibraryHealth = async () => {
+    return await apiCall("/health");
+  };
+
+  const getTrackLyrics = async (filePath: string) => {
+    return await apiCall("/lyrics", {
+      query: { file: filePath },
     });
   };
 
@@ -151,6 +176,9 @@ export const useApi = () => {
     getJob,
     fetchAlbumArt,
     fetchLyrics,
+    searchMusic,
+    getLibraryHealth,
+    getTrackLyrics,
     getCacheStats,
     cleanupCache,
     getCacheEntries,
