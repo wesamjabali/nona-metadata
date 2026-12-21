@@ -464,12 +464,39 @@ function curlGetDetailed(
   });
 }
 
+/**
+ * Fetches a URL with the system Python's urllib. Some origins (Genius behind
+ * Cloudflare) answer Alpine curl and bun fetch with an HTML challenge but
+ * serve Python's TLS fingerprint normally. Output is raw bytes to stdout.
+ */
+function pythonGet(url: string, timeoutSeconds = 20): Promise<string> {
+  const script = `
+import sys, urllib.request
+req = urllib.request.Request(sys.argv[1], headers={
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+})
+with urllib.request.urlopen(req, timeout=${timeoutSeconds}) as r:
+  sys.stdout.buffer.write(r.read())
+`;
+  return new Promise((resolve) => {
+    execFile(
+      "python3",
+      ["-c", script, url],
+      { maxBuffer: 20 * 1024 * 1024, timeout: timeoutSeconds * 1000 + 2000 },
+      (error, stdout) => resolve(error ? "" : String(stdout)),
+    );
+  });
+}
+
 /** Diagnostic helper for the Genius lookup (used by the diag endpoint). */
 export async function diagnoseGenius(artist: string, title: string) {
   const searchUrl = `https://genius.com/api/search/multi?${buildQuery({
     q: `${artist} ${title}`,
   })}`;
   const search = await curlGetDetailed(searchUrl, 15);
+  const pyBody = await pythonGet(searchUrl, 15);
   const fetchResult = await fetch(searchUrl, {
     headers: { "User-Agent": BROWSER_UA, Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -479,7 +506,8 @@ export async function diagnoseGenius(artist: string, title: string) {
   );
   return {
     searchUrl,
-    curl: { code: search.code, bodyLen: search.body.length, bodyHead: search.body.slice(0, 200), stderr: search.stderr.slice(0, 300) },
+    curl: { code: search.code, bodyLen: search.body.length, bodyHead: search.body.slice(0, 120), stderr: search.stderr.slice(0, 300) },
+    python: { bodyLen: pyBody.length, bodyHead: pyBody.slice(0, 160) },
     bunFetch: fetchResult,
   };
 }
