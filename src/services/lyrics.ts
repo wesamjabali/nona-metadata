@@ -746,7 +746,12 @@ async function fetchGeniusLyrics(
   const searchUrl = `https://genius.com/api/search/multi?${buildQuery({
     q: `${artist} ${title}`,
   })}`;
-  const searchBody = await curlGet(searchUrl, 15);
+  // Python's urllib gets through Cloudflare where Alpine curl and bun fetch
+  // only receive an HTML challenge page; keep curl as a secondary attempt.
+  let searchBody = await pythonGet(searchUrl, 15);
+  if (!searchBody.trim().startsWith("{")) {
+    searchBody = await curlGet(searchUrl, 15);
+  }
   if (!searchBody) return null;
   let searchData: any;
   try {
@@ -774,7 +779,10 @@ async function fetchGeniusLyrics(
 
   if (!matched?.url) return null;
 
-  const html = await curlGet(matched.url, 20);
+  let html = await pythonGet(matched.url, 20);
+  if (html.length < 200) {
+    html = await curlGet(matched.url, 20);
+  }
   if (!html) return null;
   const lyrics = extractGeniusLyrics(html);
   return lyrics.length > 20 ? lyrics : null;
