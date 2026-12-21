@@ -32,6 +32,22 @@ export async function handleFetchLyrics(
     }
     const onlyFiles = targetFile ? [targetFile] : undefined;
 
+    // A whole-library run already in progress should not be duplicated (the
+    // daily cron and a manual "Fetch Lyrics" can overlap).
+    if (!targetFile) {
+      const running = jobTracker
+        .getAllJobs()
+        .find((job) => job.type === "lyrics" && job.status === "processing");
+      if (running) {
+        return createJsonResponse({
+          message: "Lyrics fetch already in progress",
+          status: "processing",
+          jobId: running.id,
+          statusUrl: `/jobs/${running.id}`,
+        });
+      }
+    }
+
     console.log(
       targetFile
         ? `🎤 Starting lyrics fetch for single file: ${targetFile}`

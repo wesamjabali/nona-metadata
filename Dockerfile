@@ -26,7 +26,8 @@ RUN mkdir -p /app/cache && chmod 755 /app/cache
 
 # Create cron job for yt-dlp update (runs every 12 hours)
 RUN mkdir -p /etc/crontabs && \
-    echo "0 */12 * * * python3 -m pip install --break-system-packages --upgrade git+https://github.com/yt-dlp/yt-dlp.git >> /var/log/yt-dlp-update.log 2>&1" | crontab -
+    (echo "0 */12 * * * python3 -m pip install --break-system-packages --upgrade git+https://github.com/yt-dlp/yt-dlp.git >> /var/log/yt-dlp-update.log 2>&1"; \
+     echo "30 4 * * * curl -s -m 10 -X POST -H 'Content-Type: application/json' -d '{}' http://localhost/fetch-lyrics >> /var/log/lyrics-update.log 2>&1") | crontab -
 
 # Create startup script to run both crond and the app
 RUN echo '#!/bin/sh' > /app/startup.sh && \
