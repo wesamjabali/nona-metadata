@@ -491,7 +491,7 @@ with urllib.request.urlopen(req, timeout=${timeoutSeconds}) as r:
 }
 
 /** Diagnostic helper for the Genius lookup (used by the diag endpoint). */
-export async function diagnoseGenius(artist: string, title: string) {
+async function diagnoseGenius(artist: string, title: string) {
   const searchUrl = `https://genius.com/api/search/multi?${buildQuery({
     q: `${artist} ${title}`,
   })}`;
