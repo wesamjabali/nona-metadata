@@ -36,9 +36,8 @@ export async function handleLibraryHealth(_request: Request): Promise<Response> 
       );
     });
 
-    // A track has lyrics when a sibling file with the same basename and an
-    // `.lrc` extension exists (Nona writes `<Track>.lrc` or a title-based name;
-    // a lyrics sidecar in the folder counts via basename match or folder .lrc).
+    // Mirror `findExistingLyrics`: a track has lyrics only when a non-empty
+    // sidecar with the same basename and an `.lrc` extension sits beside it.
     const lyricsByBasename = new Set<string>();
     for (const lower of lowerFiles) {
       if (lower.endsWith(".lrc")) {
@@ -49,13 +48,7 @@ export async function handleLibraryHealth(_request: Request): Promise<Response> 
     const missingLyrics = tracks.filter((track) => {
       const lower = track.toLowerCase();
       const stem = lower.replace(/\.[^.]+$/, "");
-      if (lyricsByBasename.has(stem)) return false;
-      const dir = dirname(lower);
-      // Any .lrc in the same folder whose name overlaps the track title counts
-      // as a sidecar for it (lyrics may be filed under a normalized title).
-      return ![...lyricsByBasename].some(
-        (key) => key.startsWith(dir + "/") && key.includes(stem.split("/").pop() || "___"),
-      );
+      return !lyricsByBasename.has(stem);
     });
 
     const foldersWithCover = new Set<string>();
