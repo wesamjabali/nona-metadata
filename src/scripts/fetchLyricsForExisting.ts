@@ -93,6 +93,15 @@ async function fetchLyricsForExistingFiles(
         : join(baseDirectory, relativeFilePath);
 
       try {
+        // Cheap check first: files that already have lyrics are skipped without
+        // an ffprobe call, so a daily re-run over a large library is fast.
+        const existingLyrics = await findExistingLyrics(fullFilePath);
+        if (existingLyrics) {
+          lyricsExisted++;
+          processed++;
+          continue;
+        }
+
         const metadata = await getFileMetadata(fullFilePath);
         const { artist, title, album, duration } = readTrackInfo(metadata);
 
@@ -100,13 +109,6 @@ async function fetchLyricsForExistingFiles(
           console.log(
             `⚠️  Missing artist/title tags, skipping: ${relativeFilePath}`,
           );
-          processed++;
-          continue;
-        }
-
-        const existingLyrics = await findExistingLyrics(fullFilePath);
-        if (existingLyrics) {
-          lyricsExisted++;
           processed++;
           continue;
         }

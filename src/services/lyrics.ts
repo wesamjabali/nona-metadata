@@ -520,6 +520,60 @@ async function romanizeWithLlm(
   }
 }
 
+const instrumentalCache = new Map<string, boolean>();
+
+/**
+ * Last resort for tracks no lyrics database has: ask the configured model
+ * whether the track is an instrumental recording (no sung lyrics). Only a
+ * confident "true" is accepted, and it is written as an explicit
+ * "♪ Instrumental ♪" marker rather than leaving the song lyric-less.
+ */
+async function detectInstrumentalWithLlm(
+  artist: string,
+  title: string,
+  album: string | null,
+): Promise<boolean> {
+  const key = `${artist}|${title}`;
+  if (instrumentalCache.has(key)) return instrumentalCache.get(key)!;
+
+  try {
+    const response = await fetch(`${llmBaseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: modelName.replace(/:online$/, ""),
+        messages: [
+          {
+            role: "system",
+            content:
+              'Decide whether a track is an instrumental recording with NO sung lyrics (classical, ambient, oud/instrumental pieces, noise/ASMR, etc.). Be conservative: if there is any chance it has vocals, answer false. Reply with only JSON: {"instrumental": true|false, "confidence": 0.0-1.0}.',
+          },
+          {
+            role: "user",
+            content: `Artist: ${artist}\nTitle: ${title}${album && album !== "Unknown Album" ? `\nAlbum: ${album}` : ""}`,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) return false;
+    const data: any = await response.json();
+    const content: string = data?.choices?.[0]?.message?.content || "";
+    const match = content.match(/\{[\s\S]*\}/);
+    if (!match) return false;
+    const parsed = JSON.parse(match[0]);
+    const isInstrumental =
+      parsed.instrumental === true && Number(parsed.confidence ?? 0) >= 0.8;
+    instrumentalCache.set(key, isInstrumental);
+    return isInstrumental;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Genius fallback (plain-text lyrics)
 // ---------------------------------------------------------------------------
@@ -884,6 +938,26 @@ export async function fetchLyrics(
       plainLyrics: geniusText,
       syncedLyrics: null,
       source: "genius",
+    };
+  }
+
+  // ---- Instrumental marker (conservative LLM check) -----------------------
+  const isInstrumental = await detectInstrumentalWithLlm(
+    artist,
+    title,
+    album,
+  );
+  if (isInstrumental) {
+    return {
+      id: 0,
+      trackName: title,
+      artistName: artist,
+      albumName: album,
+      duration: durationParam ?? null,
+      instrumental: true,
+      plainLyrics: null,
+      syncedLyrics: null,
+      source: "lrclib",
     };
   }
 
