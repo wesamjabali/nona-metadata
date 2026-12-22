@@ -309,13 +309,16 @@ body,
 /* Data Table Components */
 .datatable {
     &__cell {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
         cursor: pointer;
         padding: 0.5rem;
         border-radius: 0.25rem;
         transition: background-color 0.2s ease;
         font-size: 0.9rem;
         line-height: 1.25rem;
-        word-break: break-all;
+        word-break: break-word;
 
         &:hover {
             background-color: rgba(59, 130, 246, 0.1);
@@ -325,6 +328,16 @@ body,
             background-color: rgba(59, 130, 246, 0.2);
             border: 1px solid rgba(59, 130, 246, 0.3);
         }
+    }
+
+    &__name {
+        font-weight: 500;
+    }
+
+    &__dir {
+        font-size: 0.72rem;
+        line-height: 1rem;
+        opacity: 0.55;
     }
 }
 
@@ -1409,5 +1422,84 @@ body,
 
     .p-datatable-tbody>tr>td {
         vertical-align: middle;
+    }
+}
+/* ===== MOBILE POLISH ===== */
+@media (max-width: 767px) {
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    /* 16px inputs stop iOS Safari from zooming the page on focus. */
+    input,
+    textarea,
+    select,
+    .p-inputtext,
+    .p-dropdown-label {
+        font-size: 16px !important;
+    }
+
+    .p-card .p-card-title {
+        font-size: 1.05rem;
+    }
+
+    .p-button {
+        min-height: 2.5rem;
+    }
+
+    .tags__chips .p-button {
+        min-height: 0;
+    }
+
+    /* One-column files table: let the path wrap instead of scrolling sideways. */
+    .p-datatable .p-datatable-thead>tr>th,
+    .p-datatable .p-datatable-tbody>tr>td {
+        min-width: 0 !important;
+    }
+
+    .p-datatable .p-datatable-wrapper {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .p-paginator {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.15rem;
+        padding: 0.5rem 0.25rem;
+
+        .p-paginator-rpp-dropdown,
+        .p-paginator-first,
+        .p-paginator-last {
+            display: none;
+        }
+
+        .p-paginator-current {
+            flex-basis: 100%;
+            order: 10;
+            font-size: 0.75rem;
+            opacity: 0.7;
+            margin: 0.25rem 0 0;
+        }
+
+        .p-paginator-page,
+        .p-paginator-next,
+        .p-paginator-prev {
+            min-width: 2.5rem;
+            height: 2.5rem;
+        }
+    }
+
+    .p-dialog .p-dialog-content {
+        padding: 1rem;
+    }
+
+    .p-dialog .p-dialog-header,
+    .p-dialog .p-dialog-footer {
+        padding: 1rem;
+    }
+
+    .p-card .p-card-content {
+        padding: 0;
     }
 }

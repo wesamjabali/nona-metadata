@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <Card>
+    <Card class="card page__process">
       <template #title>
         <h2 class="card__title">Process Music Content</h2>
       </template>
@@ -61,7 +61,7 @@
       </template>
     </Card>
 
-    <Card class="card">
+    <Card class="card page__search">
       <template #title>
         <h2 class="card__title">Find Music by Name</h2>
       </template>
@@ -162,9 +162,9 @@
       </Message>
     </div>
 
-    <div v-else>
+    <div v-else class="page__library">
       <!-- Summary Section -->
-      <Card class="card">
+      <Card class="card page__summary">
         <template #title>
           <h2>Summary</h2>
         </template>
@@ -243,7 +243,7 @@
       </Card>
 
       <!-- Library Health -->
-      <Card v-if="health" class="card">
+      <Card v-if="health" class="card page__health">
         <template #title>
           <div class="files__header">
             <h2 class="card__title">Library Health</h2>
@@ -379,7 +379,12 @@
                       }"
                       :title="slotProps.data.path"
                     >
-                      {{ slotProps.data.path }}
+                      <span class="datatable__name">{{
+                        fileName(slotProps.data.path)
+                      }}</span>
+                      <span class="datatable__dir">{{
+                        fileDir(slotProps.data.path)
+                      }}</span>
                     </div>
                   </template>
                 </Column>
@@ -389,7 +394,11 @@
         </div>
 
         <!-- Metadata Panel -->
-        <div class="metadata__sidebar">
+        <div
+          ref="metadataSidebar"
+          class="metadata__sidebar"
+          :class="{ 'metadata__sidebar--active': selectedFile || isMultiFileMode }"
+        >
           <Card class="card">
             <template #title>
               <div class="metadata__header">
@@ -1255,7 +1264,25 @@ const onRowClick = (event) => {
   if (!multiSelectEnabled.value) {
     const file = event.data.path;
     viewMetadata(file);
+    // On phones the metadata card sits above the table, so bring it into view
+    // after a tap instead of leaving the user looking at an unchanged list.
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      nextTick(() => {
+        metadataSidebar.value?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
   }
+};
+
+const metadataSidebar = ref(null);
+const fileName = (path) => (path || "").split("/").pop() || path;
+const fileDir = (path) => {
+  const parts = (path || "").split("/");
+  parts.pop();
+  return parts.join(" / ");
 };
 
 const saveMetadata = async () => {
@@ -1446,7 +1473,12 @@ const refreshFiles = () => {
 };
 
 onMounted(() => {
-  youtubeUrlInput.value?.$el?.focus();
+  if (window.innerWidth >= 768) {
+    youtubeUrlInput.value?.$el?.focus();
+  }
+  if (window.innerWidth < 768) {
+    pageSize.value = 25;
+  }
   fetchFiles();
   fetchHealth();
 });
@@ -1471,14 +1503,77 @@ watch(selectedFiles, (newSelection) => {
 <style lang="scss" scoped>
 /* Mobile responsive styles */
 @media (max-width: 767px) {
+  /* Library-first order on phones: Files/Metadata, then Find-by-Name, then
+     the URL form, then summary and health. */
+  .page__library {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+
+    .page__summary {
+      order: 2;
+    }
+
+    .page__health {
+      order: 3;
+    }
+
+    .metadata__panel {
+      order: 1;
+    }
+
+    > .card + .card {
+      margin-top: 0;
+    }
+  }
+
+  .page__search {
+    order: 2;
+  }
+
+  .page__process {
+    order: 3;
+  }
+
   .metadata {
     &__panel {
       flex-direction: column;
+      gap: 1rem;
+      margin-top: 0;
+    }
+
+    &__files {
+      order: 2;
     }
 
     &__sidebar {
       width: 100%;
       position: static;
+      display: none;
+
+      /* On phones the metadata card is hidden until a file is chosen, then
+         shown above the file list. */
+      &--active {
+        display: block;
+        order: 1;
+        scroll-margin-top: 0.75rem;
+      }
+    }
+
+    &__header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    &__form {
+      max-height: none;
+    }
+
+    &__save {
+      .p-button {
+        width: 100%;
+      }
     }
   }
 
@@ -1500,7 +1595,7 @@ watch(selectedFiles, (newSelection) => {
     &__header {
       flex-direction: column;
       align-items: stretch;
-      gap: 1rem;
+      gap: 0.75rem;
 
       h2 {
         margin-bottom: 0;
@@ -1524,6 +1619,30 @@ watch(selectedFiles, (newSelection) => {
     &__grid {
       grid-template-columns: repeat(1, minmax(0, 1fr));
       gap: 0.75rem;
+      min-height: 0;
+    }
+
+    &__directory {
+      display: none;
+    }
+
+    &__metric {
+      padding: 0.25rem 0 0.5rem;
+    }
+
+    &__metric-value {
+      font-size: 1.5rem;
+      line-height: 1.75rem;
+    }
+
+    &__actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+
+      .p-button {
+        width: 100%;
+      }
     }
   }
 
@@ -1535,6 +1654,85 @@ watch(selectedFiles, (newSelection) => {
   .search-form {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.75rem;
+
+    &__input,
+    &__select {
+      width: 100%;
+      min-width: 0;
+      flex: 0 0 auto;
+    }
+
+    &__check {
+      justify-content: flex-start;
+    }
+
+    .p-button {
+      width: 100%;
+    }
+  }
+
+  .search-result {
+    flex-wrap: wrap;
+
+    &__thumb {
+      width: 72px;
+      height: 40px;
+    }
+
+    .p-button {
+      width: 100%;
+    }
+  }
+
+  .health {
+    &__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+  }
+
+  .preview {
+    &__actions {
+      flex-wrap: wrap;
+
+      .p-button {
+        flex: 1 1 auto;
+      }
+    }
+  }
+
+  :deep(.p-datatable) {
+    .p-datatable-thead {
+      display: none;
+    }
+
+    .p-datatable-tbody > tr > td {
+      min-width: 0;
+      padding: 0.6rem 0.25rem;
+      font-size: 0.9rem;
+    }
+
+    .p-paginator {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.15rem;
+      padding: 0.5rem 0.25rem;
+
+      .p-paginator-rpp-dropdown,
+      .p-paginator-first,
+      .p-paginator-last {
+        display: none;
+      }
+
+      .p-paginator-current {
+        flex-basis: 100%;
+        order: 10;
+        font-size: 0.75rem;
+        opacity: 0.7;
+        margin: 0.25rem 0 0;
+      }
+    }
   }
 }
 
@@ -1719,6 +1917,42 @@ watch(selectedFiles, (newSelection) => {
 
   .mobile-mb-2 {
     margin-bottom: 0;
+  }
+}
+
+/* Mobile overrides that must come after the base component rules above. */
+@media (max-width: 767px) {
+  .files {
+    &__controls {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+
+      .p-button {
+        flex: 1 1 auto;
+      }
+    }
+
+    &__multiselect {
+      flex: 1 1 8rem;
+      justify-content: space-between;
+    }
+  }
+
+  .search-form {
+    &__input,
+    &__select {
+      width: 100%;
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+  }
+
+  .search-result {
+    &__thumb {
+      width: 72px;
+      height: 40px;
+    }
   }
 }
 </style>
